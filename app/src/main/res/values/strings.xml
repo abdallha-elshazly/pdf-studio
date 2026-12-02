@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PDF Studio</string>
+    <string name="app_name">Elshazly Pdf</string>
     <string name="tab_home">Home</string>
     <string name="tab_tools">Tools</string>
     <string name="tab_files">Files</string>
@@ -26,7 +26,7 @@
     <string name="lang_en">English</string>
     <string name="lang_ar">العربية</string>
     <string name="settings_clear_recent">Clear recent files</string>
-    <string name="settings_about">Originals are never overwritten. Every result is saved as a new copy in Downloads/PDFStudio.</string>
+    <string name="settings_about">Originals are never overwritten. Every result is saved as a new copy in Downloads/ElshazlyPdf.</string>
     <string name="back">Back</string>
     <string name="search">Search</string>
     <string name="search_hint">Search in document</string>
@@ -96,4 +96,23 @@
     <string name="page_short">Page %1$d</string>
     <string name="reset_zoom">Reset zoom</string>
     <string name="file_unavailable">This file is no longer accessible. Open it again from storage.</string>
-</resources>
+    <string name="vtools">PDF tools</string>
+    <string name="vt_pages">Pages</string>
+    <string name="vt_edit">Add to pages</string>
+    <string name="vt_output">Export and protect</string>
+    <string name="delete_page">Delete this page</string>
+    <string name="rotate_page">Rotate this page</string>
+    <string name="extract_pages">Extract pages (range)</string>
+    <string name="insert_images">Insert images as pages</string>
+    <string name="merge_append">Append another PDF</string>
+    <string name="watermark">Text watermark</string>
+    <string name="watermark_text">Watermark text</string>
+    <string name="page_numbers">Page numbers</string>
+    <string name="compress_this">Compress</string>
+    <string name="protect_this">Set a password</string>
+    <string name="export_text">Extract text (.txt + share)</string>
+    <string name="pages_to_images">Save pages as images</string>
+    <string name="no_text">No selectable text found (scanned pages need OCR)</string>
+    <string name="done_n">Done: %1$s</string>
+    <string name="last_page_err">Cannot delete the only page</string>
+    <string name="extract_images">Extract images (pick several)</string>\n    <string name="selected_n">%1$d selected</string>\n    <string name="no_images">No embedded images found in this PDF</string>\n    <string name="images_to_pdf">Selected to one PDF</string>\n    <string name="save_separately">Save separately (PNG)</string>\n</resources>

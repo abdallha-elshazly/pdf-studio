@@ -30,22 +30,22 @@ jobs:
           ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk PDFStudio-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk ElshazlyPdf-debug.apk
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PDFStudio-debug
-          path: PDFStudio-debug.apk
+          name: ElshazlyPdf-debug
+          path: ElshazlyPdf-debug.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: PDF Studio build ${{ github.run_number }}
+          name: Elshazly Pdf build ${{ github.run_number }}
           body: |
-            نسخة تجريبية (debug) من التطبيق. نزّل الملف PDFStudio-debug.apk وثبّته.
+            نسخة تجريبية (debug) من التطبيق. نزّل الملف ElshazlyPdf-debug.apk وثبّته.
             Commit: ${{ github.sha }}
-          files: PDFStudio-debug.apk
+          files: ElshazlyPdf-debug.apk
           prerelease: false
           make_latest: true

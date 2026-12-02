@@ -50,7 +50,7 @@ class Storage @Inject constructor(
     fun baseName(display: String): String =
         display.removeSuffix(".pdf").removeSuffix(".PDF").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "document" }
 
-    /** Writes a NEW file (never overwrites the original) into Downloads/PDFStudio and records it. */
+    /** Writes a NEW file (never overwrites the original) into Downloads/ElshazlyPdf and records it. */
     suspend fun saveCopy(baseName: String, suffix: String, write: (OutputStream) -> Unit): SavedFile {
         val fileName = baseName(baseName) + suffix + ".pdf"
         val saved: SavedFile
@@ -59,7 +59,7 @@ class Storage @Inject constructor(
             val cv = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PDFStudio")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ElshazlyPdf")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
@@ -74,7 +74,7 @@ class Storage @Inject constructor(
             resolver.update(uri, done, null, null)
             saved = SavedFile(uri.toString(), name(uri).ifBlank { fileName }, System.currentTimeMillis(), size(uri))
         } else {
-            val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "PDFStudio").apply { mkdirs() }
+            val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "ElshazlyPdf").apply { mkdirs() }
             var f = File(dir, fileName)
             var n = 1
             while (f.exists()) f = File(dir, fileName.removeSuffix(".pdf") + " (${n++}).pdf")

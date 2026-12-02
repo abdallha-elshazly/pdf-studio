@@ -132,6 +132,7 @@ private fun ViewerContent(vm: ViewerViewModel, onBack: () -> Unit, snack: Snackb
     var showJump by remember { mutableStateOf(false) }
     var showThumbs by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
     val current by remember { derivedStateOf { listState.firstVisibleItemIndex } }
     val widthPx = remember { (ctx.resources.displayMetrics.widthPixels * 1.6f).toInt() }
 
@@ -173,6 +174,7 @@ private fun ViewerContent(vm: ViewerViewModel, onBack: () -> Unit, snack: Snackb
                                 trailingIcon = { Checkbox(vm.night, null) },
                                 onClick = { vm.toggleNight() }
                             )
+                            DropdownMenuItem(text = { Text(stringResource(R.string.vtools)) }, onClick = { menu = false; showTools = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.reset_zoom)) }, onClick = { menu = false; scale = 1f; offX = 0f })
                         }
                     }
@@ -216,6 +218,9 @@ private fun ViewerContent(vm: ViewerViewModel, onBack: () -> Unit, snack: Snackb
         }
     }
 
+    if (showTools) ViewerToolsSheet(vm, current) { showTools = false }
+    if (vm.toolBusy) BusyDialog(vm.toolProgress)
+    if (vm.imgPicker && vm.imgList != null) ImagePickerDialog(vm)
     if (showJump) JumpDialog(session.pageCount, { showJump = false }) { p ->
         showJump = false
         scope.launch { listState.scrollToItem(p - 1) }

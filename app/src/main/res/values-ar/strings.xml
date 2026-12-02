@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">بي دي إف ستوديو</string>
+    <string name="app_name">Elshazly Pdf</string>
     <string name="tab_home">الرئيسية</string>
     <string name="tab_tools">الأدوات</string>
     <string name="tab_files">الملفات</string>
@@ -26,7 +26,7 @@
     <string name="lang_en">English</string>
     <string name="lang_ar">العربية</string>
     <string name="settings_clear_recent">مسح الملفات الأخيرة</string>
-    <string name="settings_about">لا يتم تعديل الملف الأصلي أبدًا. كل النتائج تُحفظ كنسخة جديدة في Downloads/PDFStudio.</string>
+    <string name="settings_about">لا يتم تعديل الملف الأصلي أبدًا. كل النتائج تُحفظ كنسخة جديدة في Downloads/ElshazlyPdf.</string>
     <string name="back">رجوع</string>
     <string name="search">بحث</string>
     <string name="search_hint">ابحث في المستند</string>
@@ -96,4 +96,23 @@
     <string name="page_short">صفحة %1$d</string>
     <string name="reset_zoom">إعادة الضبط</string>
     <string name="file_unavailable">لم يعد الملف متاحًا. افتحه من جديد من الذاكرة.</string>
-</resources>
+    <string name="vtools">أدوات PDF</string>
+    <string name="vt_pages">الصفحات</string>
+    <string name="vt_edit">إضافة على الصفحات</string>
+    <string name="vt_output">تصدير وحماية</string>
+    <string name="delete_page">حذف هذه الصفحة</string>
+    <string name="rotate_page">تدوير هذه الصفحة</string>
+    <string name="extract_pages">استخراج صفحات (نطاق)</string>
+    <string name="insert_images">إضافة صور كصفحات</string>
+    <string name="merge_append">دمج ملف PDF آخر في النهاية</string>
+    <string name="watermark">علامة مائية نصية</string>
+    <string name="watermark_text">نص العلامة المائية</string>
+    <string name="page_numbers">ترقيم الصفحات</string>
+    <string name="compress_this">ضغط</string>
+    <string name="protect_this">تعيين كلمة مرور</string>
+    <string name="export_text">استخراج النص (.txt ومشاركة)</string>
+    <string name="pages_to_images">حفظ الصفحات كصور</string>
+    <string name="no_text">لا يوجد نص قابل للتحديد (الصفحات الممسوحة تحتاج OCR)</string>
+    <string name="done_n">تم: %1$s</string>
+    <string name="last_page_err">لا يمكن حذف الصفحة الوحيدة</string>
+    <string name="extract_images">استخراج الصور (اختيار عدة صور)</string>\n    <string name="selected_n">%1$d محددة</string>\n    <string name="no_images">لا توجد صور مضمّنة في هذا الملف</string>\n    <string name="images_to_pdf">المحدد في PDF واحد</string>\n    <string name="save_separately">حفظ منفصلة (PNG)</string>\n</resources>

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +32,7 @@ class ViewerViewModel @Inject constructor(
     private val repo: PdfRepository,
     private val storage: Storage,
     private val editor: PdfEditor,
+    private val extras: PdfExtras,
     private val dao: FileDao,
     private val settings: SettingsRepository,
 ) : ViewModel() {
@@ -206,6 +208,87 @@ class ViewerViewModel @Inject constructor(
             }
         }
     }
+
+
+    // ----- in-viewer tools (milestone 2) -----
+    var toolBusy by mutableStateOf(false)
+    var toolProgress by mutableStateOf(0f)
+    var shareText by mutableStateOf<Uri?>(null)
+    val pages: Int get() = session?.pageCount ?: 0
+
+    private fun runTool(block: suspend ((Float) -> Unit) -> String) {
+        if (toolBusy) return
+        viewModelScope.launch {
+            toolBusy = true; toolProgress = 0f
+            try {
+                val name = withContext(Dispatchers.IO) { block { toolProgress = it } }
+                message = Msg(R.string.saved_to, name)
+            } catch (e: Throwable) {
+                message = Msg(R.string.error_generic, e.message ?: e.javaClass.simpleName)
+            } finally {
+                toolBusy = false
+            }
+        }
+    }
+
+    fun deletePage(index: Int) = runTool { p ->
+        val n = pages
+        if (n < 2) throw IllegalStateException("Cannot delete the only page")
+        editor.editPages(uri, (0 until n).filter { it != index }.map { PageEdit(it, 0) }, p).first().name
+    }
+    fun rotatePage(index: Int) = runTool { p ->
+        editor.editPages(uri, (0 until pages).map { PageEdit(it, if (it == index) 90 else 0) }, p).first().name
+    }
+    fun extractRange(text: String) = runTool { p ->
+        val r = parseRanges(text, pages) ?: throw IllegalArgumentException("Invalid range")
+        editor.split(uri, r, p).joinToString { it.name }
+    }
+    fun appendPdf(other: Uri) = runTool { p -> editor.merge(listOf(uri, other), p).first().name }
+    fun insertImages(list: List<Uri>) = runTool { p -> extras.appendImages(uri, list, p).name }
+    fun watermark(text: String) = runTool { p -> extras.watermark(uri, text, p).name }
+    fun pageNumbers() = runTool { p -> extras.pageNumbers(uri, p).name }
+    fun compressDoc(level: CompressLevel) = runTool { p -> editor.compress(uri, level, p).first().name }
+    fun protect(pw: String) = runTool { _ -> editor.addPassword(uri, pw, null).first().name }
+    fun pagesToImages() = runTool { p -> "${extras.pagesToImages(uri, p)} JPG, Downloads/ElshazlyPdf" }
+    fun exportText() {
+        val s = session ?: return
+        if (toolBusy) return
+        viewModelScope.launch {
+            toolBusy = true; toolProgress = 0f
+            try {
+                val pagesText = texts ?: repo.extractText(s) { toolProgress = it }.also { texts = it }
+                val all = pagesText.joinToString("\n\n") { it.trim() }.trim()
+                if (all.isBlank()) message = Msg(R.string.no_text)
+                else {
+                    val u = withContext(Dispatchers.IO) { extras.saveText(displayName, all) }
+                    shareText = u
+                    message = Msg(R.string.saved_to, "Downloads/ElshazlyPdf")
+                }
+            } catch (e: Throwable) {
+                message = Msg(R.string.error_generic, e.message ?: "")
+            } finally { toolBusy = false }
+        }
+    }
+
+    // ----- image extraction -----
+    var imgPicker by mutableStateOf(false)
+    var imgList by mutableStateOf<List<PdfExtras.ImgRef>?>(null)
+    var imgSelected by mutableStateOf<List<String>>(emptyList())
+    fun openImagePicker() {
+        imgPicker = true; imgSelected = emptyList()
+        if (imgList != null || toolBusy) return
+        viewModelScope.launch {
+            toolBusy = true; toolProgress = 0f
+            try { imgList = withContext(Dispatchers.IO) { extras.listImages(uri) { toolProgress = it } } }
+            catch (e: Throwable) { message = Msg(R.string.error_generic, e.message ?: ""); imgPicker = false }
+            finally { toolBusy = false }
+        }
+    }
+    fun toggleImage(key: String) {
+        imgSelected = if (key in imgSelected) imgSelected - key else imgSelected + key
+    }
+    fun saveSelectedImages() = runTool { _ -> "${extras.saveImages(uri, imgSelected)} PNG, Downloads/ElshazlyPdf" }
+    fun selectedToPdf() = runTool { _ -> extras.imagesToNewPdf(uri, imgSelected).name }
 
     override fun onCleared() {
         session?.close()
