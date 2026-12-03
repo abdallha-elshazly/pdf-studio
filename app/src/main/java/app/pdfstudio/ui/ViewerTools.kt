@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import app.pdfstudio.data.PdfExtras
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +38,9 @@ fun ViewerToolsSheet(vm: ViewerViewModel, currentPage: Int, onDismiss: () -> Uni
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { l ->
         if (l.isNotEmpty()) { onDismiss(); vm.insertImages(l) }
     }
+    val addPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) { onDismiss(); vm.addImageOnPage(currentPage, u) }
+    }
     val ctx = LocalContext.current
     LocalCtx.value = ctx
 
@@ -48,6 +53,9 @@ fun ViewerToolsSheet(vm: ViewerViewModel, currentPage: Int, onDismiss: () -> Uni
             Item(R.string.insert_images) { imagePicker.launch("image/*") }
             Item(R.string.merge_append) { appendPicker.launch(arrayOf("application/pdf")) }
             Header(R.string.vt_edit)
+            Item(R.string.edit_page_images) { onDismiss(); vm.openPageImages(currentPage) }
+            Item(R.string.add_image_here) { addPicker.launch("image/*") }
+            Item(R.string.fill_form) { onDismiss(); vm.openForm() }
             Item(R.string.watermark) { ask = Ask.WATERMARK }
             Item(R.string.page_numbers) { onDismiss(); vm.pageNumbers() }
             Header(R.string.vt_output)
@@ -183,6 +191,104 @@ fun ImagePickerDialog(vm: ViewerViewModel) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ vm.imgPicker = false; vm.selectedToPdf() }, Modifier.weight(1f), enabled = vm.imgSelected.isNotEmpty()) { Text(stringResource(R.string.images_to_pdf)) }
                     OutlinedButton({ vm.imgPicker = false; vm.saveSelectedImages() }, Modifier.weight(1f), enabled = vm.imgSelected.isNotEmpty()) { Text(stringResource(R.string.save_separately)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PageImagesDialog(vm: ViewerViewModel) {
+    val list = vm.pageImgs
+    val sel = list.getOrNull(vm.imgSel)
+    val step = 15f
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { vm.pageImgDialog = null },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.edit_page_images)) },
+                    navigationIcon = { TextButton({ vm.pageImgDialog = null }) { Text(stringResource(R.string.cancel)) } },
+                    actions = { Text(stringResource(R.string.pending_n, vm.imgOps.size), Modifier.padding(end = 16.dp)) }
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEachIndexed { i, im ->
+                        Box(
+                            Modifier.size(110.dp).clickable { vm.imgSel = i }
+                                .then(if (i == vm.imgSel) Modifier.border(3.dp, MaterialTheme.colorScheme.primary) else Modifier)
+                        ) {
+                            im.thumb?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) }
+                            Text("${i + 1}", Modifier.align(Alignment.TopEnd).background(Color(0x99000000)).padding(horizontal = 6.dp), color = Color.White)
+                        }
+                    }
+                }
+                if (sel != null && !sel.editable) Text(stringResource(R.string.img_not_editable), Modifier.padding(16.dp))
+                if (sel != null && sel.editable) {
+                    Text(stringResource(R.string.move_hint), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.MOVE, dx = -step)) }) { Text("←") }
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.MOVE, dy = step)) }) { Text("↑") }
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.MOVE, dy = -step)) }) { Text("↓") }
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.MOVE, dx = step)) }) { Text("→") }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.SCALE, scale = 0.9f)) }) { Text("−") }
+                        OutlinedButton({ vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.SCALE, scale = 1.1f)) }) { Text("+") }
+                    }
+                }
+                if (sel != null) OutlinedButton(
+                    { vm.queueOp(PdfExtras.ImgOp(sel.n, PdfExtras.ImgOp.Kind.REMOVE)) },
+                    Modifier.padding(horizontal = 16.dp)
+                ) { Text(stringResource(R.string.remove_image)) }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ vm.imgOps = emptyList() }, Modifier.weight(1f), enabled = vm.imgOps.isNotEmpty()) { Text(stringResource(R.string.undo)) }
+                    Button({ vm.savePageImageEdits() }, Modifier.weight(1f), enabled = vm.imgOps.isNotEmpty()) { Text(stringResource(R.string.save_copy)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormDialog(vm: ViewerViewModel) {
+    val fields = vm.formFields ?: return
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { vm.formFields = null },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.fill_form)) },
+                    navigationIcon = { TextButton({ vm.formFields = null }) { Text(stringResource(R.string.cancel)) } },
+                    actions = { TextButton({ vm.saveForm() }) { Text(stringResource(R.string.save_copy)) } }
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(fields.size) { i ->
+                        val f = fields[i]
+                        val v = vm.formValues[f.name] ?: ""
+                        when (f.kind) {
+                            "check" -> Row(Modifier.fillMaxWidth().clickable { vm.setField(f.name, if (v == "1") "0" else "1") }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(v == "1", { vm.setField(f.name, if (it) "1" else "0") }); Text(f.name)
+                            }
+                            "choice" -> {
+                                var open by remember { mutableStateOf(false) }
+                                Column {
+                                    Text(f.name, style = MaterialTheme.typography.labelMedium)
+                                    OutlinedButton({ open = true }) { Text(v.ifBlank { "—" }) }
+                                    DropdownMenu(open, { open = false }) {
+                                        f.options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { vm.setField(f.name, o); open = false }) }
+                                    }
+                                }
+                            }
+                            else -> OutlinedTextField(v, { vm.setField(f.name, it) }, label = { Text(f.name) }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
         }

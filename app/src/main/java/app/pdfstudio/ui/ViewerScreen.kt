@@ -221,6 +221,8 @@ private fun ViewerContent(vm: ViewerViewModel, onBack: () -> Unit, snack: Snackb
     if (showTools) ViewerToolsSheet(vm, current) { showTools = false }
     if (vm.toolBusy) BusyDialog(vm.toolProgress)
     if (vm.imgPicker && vm.imgList != null) ImagePickerDialog(vm)
+    if (vm.pageImgDialog != null) PageImagesDialog(vm)
+    if (vm.formFields != null) FormDialog(vm)
     if (showJump) JumpDialog(session.pageCount, { showJump = false }) { p ->
         showJump = false
         scope.launch { listState.scrollToItem(p - 1) }

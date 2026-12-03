@@ -13,7 +13,19 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import app.pdfstudio.util.TextRender
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSFloat
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSNumber
+import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
+import com.tom_roush.pdfbox.pdfwriter.ContentStreamWriter
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDCheckBox
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDChoice
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDRadioButton
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
@@ -277,5 +289,131 @@ class PdfExtras @Inject constructor(
             runCatching { out.close() }
             src.delete()
         }
+    }
+
+    // ---------- Images inside a page: list / move / resize / remove / add ----------
+    class PageImg(val n: Int, val name: String, val x: Float, val y: Float, val w: Float, val h: Float, val thumb: Bitmap?, val editable: Boolean)
+    class ImgOp(val n: Int, val kind: Kind, val dx: Float = 0f, val dy: Float = 0f, val scale: Float = 1f) {
+        enum class Kind { MOVE, SCALE, REMOVE }
+    }
+
+    private class Found(val doIdx: Int, val cmIdx: Int, val name: COSName)
+
+    private fun scan(doc: PDDocument, page: PDPage): Pair<MutableList<Any>, List<Found>> {
+        val tokens = PDFStreamParser(page).apply { parse() }.tokens.toMutableList<Any>()
+        val res = page.resources
+        val out = mutableListOf<Found>()
+        val stack = ArrayDeque<Int>()
+        var lastCm = -1
+        for ((i, t) in tokens.withIndex()) {
+            if (t !is Operator) continue
+            when (t.name) {
+                "q" -> { stack.addLast(lastCm); lastCm = -1 }
+                "Q" -> { lastCm = if (stack.isEmpty()) -1 else stack.removeLast() }
+                "cm" -> lastCm = i
+                "Do" -> {
+                    val nm = tokens.getOrNull(i - 1) as? COSName ?: continue
+                    val x = runCatching { res?.getXObject(nm) }.getOrNull()
+                    if (x is PDImageXObject) out += Found(i, lastCm, nm)
+                }
+            }
+        }
+        return tokens to out
+    }
+
+    private fun num(tokens: List<Any>, i: Int): Float = (tokens[i] as? COSNumber)?.floatValue() ?: 0f
+
+    suspend fun listPageImages(uri: Uri, pageIdx: Int): List<PageImg> = withDoc(uri) { doc ->
+        val page = doc.getPage(pageIdx)
+        val (tokens, found) = scan(doc, page)
+        found.mapIndexed { n, f ->
+            val ok = f.cmIdx >= 6 && num(tokens, f.cmIdx - 6) != 0f && num(tokens, f.cmIdx - 5) == 0f && num(tokens, f.cmIdx - 4) == 0f
+            val x = page.resources.getXObject(f.name) as PDImageXObject
+            val thumb = runCatching { x.image?.let { scaleDown(it, 160) } }.getOrNull()
+            if (ok) PageImg(n, f.name.name, num(tokens, f.cmIdx - 2), num(tokens, f.cmIdx - 1), num(tokens, f.cmIdx - 6), num(tokens, f.cmIdx - 3), thumb, true)
+            else PageImg(n, f.name.name, 0f, 0f, 0f, 0f, thumb, false)
+        }
+    }
+
+    suspend fun applyImageOps(uri: Uri, pageIdx: Int, ops: List<ImgOp>): SavedFile = withDoc(uri) { doc ->
+        val page = doc.getPage(pageIdx)
+        val (tokens, found) = scan(doc, page)
+        val removeAt = mutableSetOf<Int>()
+        for (op in ops) {
+            val f = found.getOrNull(op.n) ?: continue
+            when (op.kind) {
+                ImgOp.Kind.REMOVE -> { removeAt += f.doIdx; removeAt += f.doIdx - 1 }
+                else -> {
+                    val c = f.cmIdx
+                    if (c < 6) continue
+                    // operands are tokens[c-6..c-1] = a b c d e f
+                    val ia = c - 6; val id = c - 3; val ie = c - 2; val iff = c - 1
+                    val A = num(tokens, ia); val D = num(tokens, id); val E = num(tokens, ie); val F = num(tokens, iff)
+                    if (op.kind == ImgOp.Kind.MOVE) {
+                        tokens[ie] = COSFloat(E + op.dx); tokens[iff] = COSFloat(F + op.dy)
+                    } else {
+                        val nw = A * op.scale; val nh = D * op.scale
+                        tokens[ia] = COSFloat(nw); tokens[id] = COSFloat(nh)
+                        tokens[ie] = COSFloat(E - (nw - A) / 2f); tokens[iff] = COSFloat(F - (nh - D) / 2f)
+                    }
+                }
+            }
+        }
+        for (i in removeAt.sortedDescending()) tokens.removeAt(i)
+        val stream = PDStream(doc)
+        stream.createOutputStream(com.tom_roush.pdfbox.cos.COSName.FLATE_DECODE).use { ContentStreamWriter(it).writeTokens(tokens) }
+        page.setContents(stream)
+        storage.saveCopy(base(uri), "_images_edited") { doc.save(it) }
+    }
+
+    /** Adds an image at the center of a page (about half the page width). Move/resize it afterwards with the image editor. */
+    suspend fun addImageToPage(uri: Uri, pageIdx: Int, image: Uri): SavedFile = withDoc(uri) { doc ->
+        val page = doc.getPage(pageIdx)
+        val bmp = decode(image)
+        val img = LosslessFactory.createFromImage(doc, bmp)
+        val (dw, dh, _) = displaySize(page)
+        val w = min(dw * 0.5f, dh * 0.5f * bmp.width / bmp.height)
+        val h = w * bmp.height / bmp.width
+        val box = page.cropBox
+        val rot = ((page.rotation % 360) + 360) % 360
+        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+            cs.transform(Matrix.getTranslateInstance(box.lowerLeftX, box.lowerLeftY))
+            cs.transform(displayToPage(rot, box.width, box.height))
+            cs.drawImage(img, (dw - w) / 2f, (dh - h) / 2f, w, h)
+        }
+        bmp.recycle()
+        storage.saveCopy(base(uri), "_image_added") { doc.save(it) }
+    }
+
+    // ---------- Form filling ----------
+    class FormField(val name: String, val kind: String, val value: String, val options: List<String>)
+
+    suspend fun listFields(uri: Uri): List<FormField> = withDoc(uri) { doc ->
+        val form = doc.documentCatalog.acroForm ?: return@withDoc emptyList()
+        val out = mutableListOf<FormField>()
+        for (f in form.fieldTree) {
+            when (f) {
+                is PDTextField -> out += FormField(f.fullyQualifiedName, "text", f.value ?: "", emptyList())
+                is PDCheckBox -> out += FormField(f.fullyQualifiedName, "check", if (f.isChecked) "1" else "0", emptyList())
+                is PDRadioButton -> out += FormField(f.fullyQualifiedName, "choice", f.value ?: "", f.exportValues.toList())
+                is PDChoice -> out += FormField(f.fullyQualifiedName, "choice", f.value.firstOrNull() ?: "", f.options.toList())
+            }
+        }
+        out
+    }
+
+    suspend fun fillForm(uri: Uri, values: Map<String, String>): SavedFile = withDoc(uri) { doc ->
+        val form = doc.documentCatalog.acroForm ?: throw IllegalStateException("No form")
+        form.setNeedAppearances(true)
+        for ((k, v) in values) {
+            val f = form.getField(k) ?: continue
+            when (f) {
+                is PDCheckBox -> if (v == "1") f.check() else f.unCheck()
+                is PDTextField -> f.value = v
+                is PDRadioButton -> if (v.isNotEmpty()) f.value = v
+                is PDChoice -> if (v.isNotEmpty()) f.setValue(v)
+            }
+        }
+        storage.saveCopy(base(uri), "_filled") { doc.save(it) }
     }
 }

@@ -290,6 +290,49 @@ class ViewerViewModel @Inject constructor(
     fun saveSelectedImages() = runTool { _ -> "${extras.saveImages(uri, imgSelected)} PNG, Downloads/ElshazlyPdf" }
     fun selectedToPdf() = runTool { _ -> extras.imagesToNewPdf(uri, imgSelected).name }
 
+    // ----- images inside a page -----
+    var pageImgDialog by mutableStateOf<Int?>(null)
+    var pageImgs by mutableStateOf<List<PdfExtras.PageImg>>(emptyList())
+    var imgOps by mutableStateOf<List<PdfExtras.ImgOp>>(emptyList())
+    var imgSel by mutableStateOf(0)
+    fun openPageImages(page: Int) {
+        if (toolBusy) return
+        viewModelScope.launch {
+            toolBusy = true; toolProgress = 0f
+            try {
+                pageImgs = withContext(Dispatchers.IO) { extras.listPageImages(uri, page) }
+                imgOps = emptyList(); imgSel = 0
+                if (pageImgs.isEmpty()) message = Msg(R.string.no_images) else pageImgDialog = page
+            } catch (e: Throwable) { message = Msg(R.string.error_generic, e.message ?: "") }
+            finally { toolBusy = false }
+        }
+    }
+    fun queueOp(op: PdfExtras.ImgOp) { imgOps = imgOps + op }
+    fun savePageImageEdits() {
+        val pg = pageImgDialog ?: return
+        val ops = imgOps
+        pageImgDialog = null
+        runTool { _ -> extras.applyImageOps(uri, pg, ops).name }
+    }
+    fun addImageOnPage(page: Int, img: Uri) = runTool { _ -> extras.addImageToPage(uri, page, img).name }
+
+    // ----- form fill -----
+    var formFields by mutableStateOf<List<PdfExtras.FormField>?>(null)
+    var formValues by mutableStateOf<Map<String, String>>(emptyMap())
+    fun openForm() {
+        if (toolBusy) return
+        viewModelScope.launch {
+            toolBusy = true; toolProgress = 0f
+            try {
+                val l = withContext(Dispatchers.IO) { extras.listFields(uri) }
+                if (l.isEmpty()) message = Msg(R.string.no_form) else { formValues = l.associate { it.name to it.value }; formFields = l }
+            } catch (e: Throwable) { message = Msg(R.string.error_generic, e.message ?: "") }
+            finally { toolBusy = false }
+        }
+    }
+    fun setField(name: String, v: String) { formValues = formValues + (name to v) }
+    fun saveForm() { formFields = null; val v = formValues; runTool { _ -> extras.fillForm(uri, v).name } }
+
     override fun onCleared() {
         session?.close()
         cache.evictAll()
